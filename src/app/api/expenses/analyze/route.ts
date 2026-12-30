@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
 
     // 1. PDF Documents (Boletos, Contas de consumo, etc.)
     if (filename.endsWith(".pdf") || mimeType === "application/pdf") {
-      const extracted = await analyzePdfDocument(buffer, file.name);
+      const extracted = await analyzePdfDocument(buffer, file.name, propertyId);
       return NextResponse.json({
         success: true,
         type: "pdf",

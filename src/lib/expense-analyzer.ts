@@ -58,7 +58,8 @@ function parseBrMoney(moneyStr: string): number {
  */
 export async function analyzePdfDocument(
   pdfBuffer: Buffer,
-  filename: string
+  filename: string,
+  defaultPropertyId: string = "copan"
 ): Promise<ExpenseExtractedItem> {
   // Use dynamic import for pdf-parse to support Next.js serverless bundling
   let text = "";
@@ -152,8 +153,8 @@ export async function analyzePdfDocument(
     confianca = 0.85;
   }
 
-  // --- Identify Property ---
-  let imovelSugerido = "copan";
+  // --- Identify Property (default to active property selected by admin unless explicitly mentioned) ---
+  let imovelSugerido = defaultPropertyId || "copan";
   if (upperText.includes("320") || upperName.includes("320") || upperText.includes("APTO 320") || upperText.includes("FLAT 320")) {
     imovelSugerido = "flatincrivel-320";
   } else if (upperText.includes("229") || upperName.includes("229") || upperText.includes("APTO 229") || upperText.includes("FLAT 229")) {
@@ -183,15 +184,15 @@ export function analyzeBankStatementText(csvText: string, defaultPropertyId: str
   const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
   const items: ExpenseExtractedItem[] = [];
 
-  // Auto-detect property from bank account/agency or header
+  // Auto-detect property from bank account/agency or explicit unit header (do not use AMARILIS alone since both 320 and 229 share it)
   let detectedDefaultProperty = defaultPropertyId;
   const upperFullText = csvText.toUpperCase();
-  if (upperFullText.includes("2050-8") || upperFullText.includes("3931") || upperFullText.includes("AMARILIS") || upperFullText.includes("FLAT 320")) {
+  if (upperFullText.includes("2050-8") || upperFullText.includes("FLAT 320") || upperFullText.includes("APTO 320")) {
     detectedDefaultProperty = "flatincrivel-320";
+  } else if (upperFullText.includes("FLAT 229") || upperFullText.includes("APTO 229") || upperFullText.includes("DUPLEX")) {
+    detectedDefaultProperty = "flatincrivel-229";
   } else if (upperFullText.includes("COPAN")) {
     detectedDefaultProperty = "copan";
-  } else if (upperFullText.includes("229") || upperFullText.includes("DUPLEX")) {
-    detectedDefaultProperty = "flatincrivel-229";
   }
 
   for (const line of lines) {

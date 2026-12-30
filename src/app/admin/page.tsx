@@ -18,6 +18,7 @@ import {
   Sparkles,
   Receipt,
   PlusCircle,
+  Mail,
 } from "lucide-react";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/utils";
 import { PropertyData } from "@/lib/types";
@@ -25,6 +26,7 @@ import { PROPERTIES, PropertyMeta } from "@/lib/properties";
 import { UploadModal } from "@/components/upload-modal";
 import { ExpenseAnalyzerModal } from "@/components/expense-analyzer-modal";
 import { ManualEntryModal } from "@/components/manual-entry-modal";
+import { ReceptionModal } from "@/components/reception-modal";
 import { AirbnbMonthlySummary } from "@/lib/raw-parsers/airbnb-parser";
 import { BookingMonthlySummary } from "@/lib/raw-parsers/booking-parser";
 import { consolidateMonthData, applyConsolidatedToPropertyData } from "@/lib/raw-parsers/consolidator";
@@ -43,6 +45,7 @@ export default function AdminPage() {
   const [isRawUploadOpen, setIsRawUploadOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [isManualEntryOpen, setIsManualEntryOpen] = useState(false);
+  const [isReceptionOpen, setIsReceptionOpen] = useState(false);
 
   const [notification, setNotification] = useState<string | null>(null);
 
@@ -149,13 +152,17 @@ export default function AdminPage() {
         let msg = `Relatório de ${consolidated.label} publicado com sucesso para ${propId}! Faturamento bruto: ${formatCurrency(
           consolidated.faturamentoBruto
         )}.`;
-        if (json.storageType === "blob") {
-          msg += " (Salvo permanentemente no Vercel Blob).";
+        if (json.storageType === "vercel-blob" || json.storageType === "vercel-kv" || json.storageType === "blob") {
+          msg += " (Salvo permanentemente na nuvem).";
         } else if (json.storageType === "local-memory") {
           msg += " (Aviso: Vercel Blob não conectado. Use 'Baixar JSON' para salvar o arquivo se necessário).";
         }
         setNotification(msg);
-        loadPropertyData(propId);
+        if (json.updatedData && propId === selectedPropertyId) {
+          setCurrentData(json.updatedData);
+        } else {
+          loadPropertyData(selectedPropertyId);
+        }
       } else {
         alert(json.error || "Erro ao publicar mês.");
       }
@@ -241,6 +248,33 @@ export default function AdminPage() {
   }
 
   const activeMeta = PROPERTIES.find((p) => p.id === selectedPropertyId) || PROPERTIES[0];
+  const latestRegularCol = currentData?.columns.filter((c) => !c.isTotal).slice(-1)[0];
+
+  const handleDataUpdatedFromModal = (
+    updatedByProperty?: Record<string, PropertyData>,
+    message?: string
+  ) => {
+    if (updatedByProperty) {
+      if (updatedByProperty[selectedPropertyId]) {
+        setCurrentData(updatedByProperty[selectedPropertyId]);
+      } else {
+        const otherProps = Object.keys(updatedByProperty);
+        if (otherProps.length > 0) {
+          const targetNames = otherProps
+            .map((id) => PROPERTIES.find((p) => p.id === id)?.name || id)
+            .join(", ");
+          message = `${message ? message + " " : ""}(Nota: gravado em ${targetNames}; mude o seletor acima para visualizar essa DRE).`;
+        }
+        loadPropertyData(selectedPropertyId);
+      }
+    } else {
+      loadPropertyData(selectedPropertyId);
+    }
+
+    if (message) {
+      setNotification(message);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-zinc-50/60 pb-16">
@@ -385,6 +419,14 @@ export default function AdminPage() {
               </button>
 
               <button
+                onClick={() => setIsReceptionOpen(true)}
+                className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 transition-colors cursor-pointer"
+              >
+                <Mail className="h-4 w-4" />
+                <span>Lista Recepção &amp; Contatos WhatsApp</span>
+              </button>
+
+              <button
                 onClick={handleDownloadBackup}
                 disabled={!currentData}
                 title="Baixar arquivo JSON atualizado da propriedade"
@@ -406,7 +448,7 @@ export default function AdminPage() {
                   DRE Consolidada — {currentData.property.name}
                 </h3>
                 <p className="text-xs text-zinc-500">
-                  Base histórica até Jul/26 carregada &bull; {currentData.columns.length} colunas registradas
+                  {latestRegularCol ? `Base atualizada até ${latestRegularCol.label}` : "Base histórica carregada"} &bull; {currentData.columns.length} colunas registradas
                 </p>
               </div>
               <span className="text-xs font-mono text-zinc-400 bg-zinc-50 px-2.5 py-1 rounded border border-zinc-200">
@@ -490,14 +532,21 @@ export default function AdminPage() {
         isOpen={isExpenseModalOpen}
         onClose={() => setIsExpenseModalOpen(false)}
         activePropertyId={selectedPropertyId}
-        onExpenseApplied={() => loadPropertyData(selectedPropertyId)}
+        defaultMonthKey={latestRegularCol?.key}
+        onExpenseApplied={handleDataUpdatedFromModal}
       />
 
       <ManualEntryModal
         isOpen={isManualEntryOpen}
         onClose={() => setIsManualEntryOpen(false)}
         activePropertyId={selectedPropertyId}
-        onEntryApplied={() => loadPropertyData(selectedPropertyId)}
+        defaultMonthKey={latestRegularCol?.key}
+        onEntryApplied={handleDataUpdatedFromModal}
+      />
+
+      <ReceptionModal
+        isOpen={isReceptionOpen}
+        onClose={() => setIsReceptionOpen(false)}
       />
     </div>
   );

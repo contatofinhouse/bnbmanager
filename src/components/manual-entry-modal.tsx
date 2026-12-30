@@ -15,13 +15,18 @@ import {
   Info,
 } from "lucide-react";
 import { PROPERTIES } from "@/lib/properties";
+import { PropertyData } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 
 interface ManualEntryModalProps {
   isOpen: boolean;
   onClose: () => void;
   activePropertyId?: string;
-  onEntryApplied?: () => void;
+  defaultMonthKey?: string;
+  onEntryApplied?: (
+    updatedByProperty?: Record<string, PropertyData>,
+    message?: string
+  ) => void;
 }
 
 const CATEGORY_OPTIONS = [
@@ -42,10 +47,11 @@ export function ManualEntryModal({
   isOpen,
   onClose,
   activePropertyId = "flatincrivel-229",
+  defaultMonthKey,
   onEntryApplied,
-}: ManualEntryModalProps) {
+}: ManualEntryModalProps): React.ReactElement | null {
   const [selectedProp, setSelectedProp] = useState(activePropertyId);
-  const [selectedMonth, setSelectedMonth] = useState("2026-09");
+  const [selectedMonth, setSelectedMonth] = useState(defaultMonthKey || "2026-10");
   const [selectedCategory, setSelectedCategory] = useState("manutencao");
   const [valor, setValor] = useState<string>("");
   const [descricao, setDescricao] = useState("");
@@ -59,7 +65,10 @@ export function ManualEntryModal({
     if (activePropertyId) {
       setSelectedProp(activePropertyId);
     }
-  }, [activePropertyId]);
+    if (defaultMonthKey) {
+      setSelectedMonth(defaultMonthKey);
+    }
+  }, [activePropertyId, defaultMonthKey]);
 
   if (!isOpen) return null;
 
@@ -105,11 +114,10 @@ export function ManualEntryModal({
         throw new Error(json.error || "Falha ao gravar lançamento na DRE");
       }
 
-      setSuccessMessage(
-        `${isReceita ? "Receita" : "Despesa"} de ${formatCurrency(numVal)} lançada com sucesso em ${selectedMonth} (${currentCategoryDef.label})!`
-      );
+      const msg = `${isReceita ? "Receita" : "Despesa"} de ${formatCurrency(numVal)} lançada com sucesso em ${selectedMonth} (${currentCategoryDef.label})!`;
+      setSuccessMessage(msg);
 
-      if (onEntryApplied) onEntryApplied();
+      if (onEntryApplied) onEntryApplied(json.updatedByProperty, msg);
 
       setTimeout(() => {
         setValor("");

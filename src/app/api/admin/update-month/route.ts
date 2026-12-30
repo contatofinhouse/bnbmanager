@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifySessionToken } from "@/lib/auth";
-import { getPropertyData, savePropertyData } from "@/lib/data-store";
+import { getPropertyData, savePropertyData, withPropertyLock } from "@/lib/data-store";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Dados do relatório mensal inválidos." }, { status: 400 });
     }
 
-    const currentData = await getPropertyData(propertyId);
-    const cloned = JSON.parse(JSON.stringify(currentData));
+    const { saveResult, updatedData } = await withPropertyLock(propertyId, async () => {
+      const currentData = await getPropertyData(propertyId);
+      const cloned = JSON.parse(JSON.stringify(currentData));
 
     // Ensure column exists and save breakdown metadata
     const existingColIndex = cloned.columns.findIndex((c: any) => c.key === parsedResult.monthKey);
@@ -128,17 +129,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // If Flat 229, update cotas_distribuicao
-    if (cloned.property.cotas === 3) {
-      setVal("cotas_distribuicao", Math.round((fcOperacional / 3) * 100) / 100);
-    }
+      // If Flat 229, update cotas_distribuicao
+      if (cloned.property.cotas === 3) {
+        setVal("cotas_distribuicao", Math.round((fcOperacional / 3) * 100) / 100);
+      }
 
-    const saveResult = await savePropertyData(propertyId, cloned);
+      const sr = await savePropertyData(propertyId, cloned);
+      return { saveResult: sr, updatedData: cloned };
+    });
 
     return NextResponse.json({
       success: true,
       message: `Mês ${parsedResult.label} publicado com sucesso!`,
       storageType: saveResult.storageType,
+      updatedData,
     });
   } catch (err: any) {
     console.error("Error updating month:", err);
