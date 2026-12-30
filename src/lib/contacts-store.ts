@@ -41,16 +41,76 @@ async function withContactsLock<T>(fn: () => Promise<T>): Promise<T> {
 
 export function cleanPhoneDigits(raw: string | undefined | null): string {
   if (!raw) return "";
-  return String(raw).replace(/\D/g, "");
+  let s = String(raw).trim();
+  if (!s) return "";
+
+  // Handle Excel scientific notation (e.g. "5.511987654321E+12")
+  if (/^\d+(?:\.\d+)?e\+\d+$/i.test(s)) {
+    const num = Number(s);
+    if (Number.isFinite(num)) s = num.toFixed(0);
+  }
+
+  // Strip trailing ".0" or ",0" produced by Excel numeric cells
+  s = s.replace(/[.,]0+$/, "");
+
+  const hasPlus = s.startsWith("+");
+  let digits = s.replace(/\D/g, "");
+  if (!digits) return "";
+
+  // Strip international exit code "00" (e.g. 005511999999999)
+  if (digits.startsWith("00")) {
+    digits = digits.slice(2);
+  }
+
+  // Handle Brazil +55 followed by leading 0 before DDD (e.g. +55 011 99999-9999)
+  while (digits.startsWith("550") && (digits.length === 13 || digits.length === 14 || digits.length === 15)) {
+    digits = "55" + digits.slice(3);
+  }
+
+  // Handle accidental double 55 prefix (e.g. 555511999999999 -> 5511999999999)
+  if (digits.startsWith("5555") && (digits.length === 14 || digits.length === 15)) {
+    digits = digits.slice(2);
+  }
+
+  // Strip leading 0 on local Brazilian numbers (e.g. 011999999999 -> 11999999999)
+  if (!digits.startsWith("55") && digits.startsWith("0") && (digits.length === 11 || digits.length === 12)) {
+    digits = digits.slice(1);
+  }
+
+  // Strip Brazilian carrier code "0XX" before DDD (e.g. 01511999999999 -> 11999999999)
+  if (digits.startsWith("0") && (digits.length === 13 || digits.length === 14)) {
+    digits = digits.slice(3);
+  }
+
+  // Prepend Brazil country code 55 if local 10 or 11 digit number (without explicit foreign "+")
+  if (!hasPlus && (digits.length === 10 || digits.length === 11)) {
+    digits = `55${digits}`;
+  } else if (hasPlus && !digits.startsWith("55") && (digits.length === 10 || digits.length === 11) && /^[1-9]{2}9/.test(digits)) {
+    // Edge case: "+11 98765-4321" where Booking/user put + before DDD
+    digits = `55${digits}`;
+  }
+
+  return digits;
 }
 
-export function formatWhatsAppUrl(phoneClean: string, name?: string): string | null {
-  if (!phoneClean || phoneClean.length < 8) return null;
-  // Add Brazil country code 55 if local 10 or 11 digit number without prefix
-  let num = phoneClean;
-  if (num.length === 10 || num.length === 11) {
-    num = `55${num}`;
+export function formatPhoneDisplay(raw: string | undefined | null, phoneClean?: string): string {
+  const digits = cleanPhoneDigits(phoneClean || raw);
+  if (!digits) return raw ? String(raw).trim() : "";
+
+  // Brazil mobile: +55 11 98765-4321
+  if (digits.startsWith("55") && digits.length === 13) {
+    return `+55 ${digits.slice(2, 4)} ${digits.slice(4, 9)}-${digits.slice(9)}`;
   }
+  // Brazil landline / 8-digit: +55 11 3456-7890
+  if (digits.startsWith("55") && digits.length === 12) {
+    return `+55 ${digits.slice(2, 4)} ${digits.slice(4, 8)}-${digits.slice(8)}`;
+  }
+  return `+${digits}`;
+}
+
+export function formatWhatsAppUrl(phoneRawOrClean: string, name?: string): string | null {
+  const num = cleanPhoneDigits(phoneRawOrClean);
+  if (!num || num.length < 10) return null;
   const greeting = name ? `?text=${encodeURIComponent(`Olá ${name.split(" ")[0]}! Tudo bem?`)}` : "";
   return `https://wa.me/${num}${greeting}`;
 }

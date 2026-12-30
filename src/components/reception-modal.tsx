@@ -24,6 +24,7 @@ import {
   ContactSource,
   ContactStatus,
   cleanPhoneDigits,
+  formatPhoneDisplay,
   formatWhatsAppUrl,
 } from "@/lib/contacts-store";
 import {
@@ -333,11 +334,11 @@ export function ReceptionModal({
       return `"${s}"`;
     };
     const rows = filteredContacts.map((c) => {
-      let waNum = c.phoneClean;
-      if (waNum.length === 10 || waNum.length === 11) waNum = `55${waNum}`;
+      const waNum = cleanPhoneDigits(c.phone || c.phoneClean);
+      const formatted = formatPhoneDisplay(c.phone, waNum);
       return [
         escape(c.name),
-        escape(c.phone),
+        escape(formatted),
         escape(waNum),
         escape(c.aptLabel),
         escape(c.source),
@@ -703,7 +704,7 @@ export function ReceptionModal({
                               {r.phone && (
                                 <>
                                   <span>&bull;</span>
-                                  <span className="font-mono">{r.phone}</span>
+                                  <span className="font-mono">{formatPhoneDisplay(r.phone, r.phoneClean)}</span>
                                 </>
                               )}
                             </div>
@@ -865,7 +866,8 @@ export function ReceptionModal({
                       </tr>
                     ) : (
                       filteredContacts.map((c) => {
-                        const waUrl = formatWhatsAppUrl(c.phoneClean, c.name);
+                        const normalizedClean = cleanPhoneDigits(c.phone || c.phoneClean);
+                        const waUrl = formatWhatsAppUrl(normalizedClean, c.name);
                         return (
                           <tr key={c.id} className="hover:bg-zinc-50/60">
                             <td className="py-2 px-3 font-medium text-zinc-900 whitespace-nowrap">
@@ -880,7 +882,7 @@ export function ReceptionModal({
                                   className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-semibold"
                                 >
                                   <Phone className="h-3 w-3" />
-                                  {c.phone || c.phoneClean}
+                                  {formatPhoneDisplay(c.phone, normalizedClean)}
                                 </a>
                               ) : (
                                 <span className="text-zinc-400">—</span>
